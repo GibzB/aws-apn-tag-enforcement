@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  IAM role for CloudFormation to use when deploying the APN tag enforcement
+  templates. Deploy this FIRST, then use this role when creating the
+  enforcement stacks via the console. Requires IAM admin to deploy.
+
+Resources:
+  CloudFormationExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: APNTagEnforcementCFNRole
+      Description: CloudFormation service role for deploying APN tag enforcement stacks
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: APNTagEnforcementDeployPermissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: IAMPermissions
+                Effect: Allow
+                Action:
+                  - 'iam:CreateRole'
+                  - 'iam:DeleteRole'
+                  - 'iam:GetRole'
+                  - 'iam:PutRolePolicy'
+                  - 'iam:DeleteRolePolicy'
+                  - 'iam:GetRolePolicy'
+                  - 'iam:AttachRolePolicy'
+                  - 'iam:DetachRolePolicy'
+                  - 'iam:PassRole'
+                  - 'iam:CreatePolicy'
+                  - 'iam:DeletePolicy'
+                  - 'iam:GetPolicy'
+                  - 'iam:GetPolicyVersion'
+                  - 'iam:CreatePolicyVersion'
+                  - 'iam:DeletePolicyVersion'
+                  - 'iam:ListPolicyVersions'
+                  - 'iam:TagRole'
+                  - 'iam:UntagRole'
+                  - 'iam:TagPolicy'
+                  - 'iam:UntagPolicy'
+                  - 'iam:CreateGroup'
+                  - 'iam:DeleteGroup'
+                  - 'iam:GetGroup'
+                  - 'iam:AttachGroupPolicy'
+                  - 'iam:DetachGroupPolicy'
+                Resource: '*'
+              - Sid: LambdaPermissions
+                Effect: Allow
+                Action:
+                  - 'lambda:CreateFunction'
+                  - 'lambda:DeleteFunction'
+                  - 'lambda:GetFunction'
+                  - 'lambda:GetFunctionConfiguration'
+                  - 'lambda:UpdateFunctionCode'
+                  - 'lambda:UpdateFunctionConfiguration'
+                  - 'lambda:AddPermission'
+                  - 'lambda:RemovePermission'
+                  - 'lambda:TagResource'
+                  - 'lambda:UntagResource'
+                  - 'lambda:ListTags'
+                Resource: '*'
+              - Sid: ConfigPermissions
+                Effect: Allow
+                Action:
+                  - 'config:PutConfigRule'
+                  - 'config:DeleteConfigRule'
+                  - 'config:DescribeConfigRules'
+                  - 'config:PutRemediationConfigurations'
+                  - 'config:DeleteRemediationConfiguration'
+                  - 'config:DescribeRemediationConfigurations'
+                Resource: '*'
+              - Sid: EventBridgePermissions
+                Effect: Allow
+                Action:
+                  - 'events:PutRule'
+                  - 'events:DeleteRule'
+                  - 'events:DescribeRule'
+                  - 'events:PutTargets'
+                  - 'events:RemoveTargets'
+                  - 'events:EnableRule'
+                  - 'events:DisableRule'
+                Resource: '*'
+              - Sid: SSMPermissions
+                Effect: Allow
+                Action:
+                  - 'ssm:CreateDocument'
+                  - 'ssm:DeleteDocument'
+                  - 'ssm:DescribeDocument'
+                  - 'ssm:GetDocument'
+                  - 'ssm:UpdateDocument'
+                  - 'ssm:UpdateDocumentDefaultVersion'
+                Resource: '*'
+              - Sid: SNSPermissions
+                Effect: Allow
+                Action:
+                  - 'sns:CreateTopic'
+                  - 'sns:DeleteTopic'
+                  - 'sns:GetTopicAttributes'
+                  - 'sns:SetTopicAttributes'
+                  - 'sns:Subscribe'
+                  - 'sns:Unsubscribe'
+                  - 'sns:TagResource'
+                  - 'sns:UntagResource'
+                Resource: '*'
+              - Sid: OrganizationsPermissions
+                Effect: Allow
+                Action:
+                  - 'organizations:CreatePolicy'
+                  - 'organizations:DeletePolicy'
+                  - 'organizations:UpdatePolicy'
+                  - 'organizations:AttachPolicy'
+                  - 'organizations:DetachPolicy'
+                  - 'organizations:DescribePolicy'
+                  - 'organizations:ListPolicies'
+                  - 'organizations:ListTargetsForPolicy'
+                Resource: '*'
+              - Sid: CloudFormationPermissions
+                Effect: Allow
+                Action:
+                  - 'cloudformation:CreateStack'
+                  - 'cloudformation:UpdateStack'
+                  - 'cloudformation:DeleteStack'
+                  - 'cloudformation:DescribeStacks'
+                  - 'cloudformation:DescribeStackEvents'
+                  - 'cloudformation:GetTemplate'
+                Resource: '*'
+
+Outputs:
+  RoleArn:
+    Description: Use this ARN when creating stacks in the CloudFormation console
+    Value: !GetAtt CloudFormationExecutionRole.Arn
+    Export:
+      Name: APNTagEnforcementCFNRoleArn
+
+  RoleName:
+    Description: Role name to select in the console
+    Value: !Ref CloudFormationExecutionRole

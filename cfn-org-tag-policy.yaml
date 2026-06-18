@@ -1,0 +1,335 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  MANAGEMENT ACCOUNT ONLY - Creates Tag Policy + SCP to fully enforce the
+  aws-apn-id tag across the entire AWS Organization. Ensures no resource can
+  be created without the tag, and no one can remove or modify it.
+
+Parameters:
+  TagKey:
+    Type: String
+    Default: 'aws-apn-id'
+    Description: The tag key to enforce
+
+  TagValue:
+    Type: String
+    Default: 'pc:5i1utb02rokp4sr02uxk93pzx'
+    Description: The required tag value
+
+  OrganizationRootId:
+    Type: String
+    Description: >
+      The Root ID of your AWS Organization (starts with r-).
+      Find via: AWS Organizations console → AWS accounts → Root ID
+    AllowedPattern: '^r-[a-z0-9]{4,32}$'
+
+Resources:
+  # ==========================================================
+  # 1. TAG POLICY - Enforces tag key/value compliance reporting
+  #    This gives visibility into non-compliant resources via
+  #    the Organizations Tag Policy compliance dashboard.
+  # ==========================================================
+  APNTagPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: enforce-aws-apn-id-tag
+      Description: >
+        Enforces the aws-apn-id tag with the correct value on all
+        supported resource types across the organization.
+      Type: TAG_POLICY
+      Content:
+        Fn::Sub: |
+          {
+            "tags": {
+              "${TagKey}": {
+                "tag_key": {
+                  "@@assign": "${TagKey}"
+                },
+                "tag_value": {
+                  "@@assign": [
+                    "${TagValue}"
+                  ]
+                },
+                "enforced_for": {
+                  "@@assign": [
+                    "ec2:instance",
+                    "ec2:volume",
+                    "ec2:vpc",
+                    "ec2:subnet",
+                    "ec2:security-group",
+                    "ec2:network-interface",
+                    "ec2:internet-gateway",
+                    "ec2:nat-gateway",
+                    "ec2:elastic-ip",
+                    "ec2:snapshot",
+                    "ec2:image",
+                    "elasticloadbalancing:loadbalancer",
+                    "elasticloadbalancing:targetgroup",
+                    "rds:db",
+                    "rds:cluster",
+                    "rds:snapshot",
+                    "s3:bucket",
+                    "lambda:function",
+                    "dynamodb:table",
+                    "ecs:cluster",
+                    "ecs:service",
+                    "ecs:task-definition",
+                    "eks:cluster",
+                    "sqs:queue",
+                    "sns:topic",
+                    "kinesis:stream",
+                    "firehose:deliverystream",
+                    "elasticache:cluster",
+                    "elasticache:replicationgroup",
+                    "redshift:cluster",
+                    "kms:key",
+                    "secretsmanager:secret",
+                    "logs:log-group",
+                    "apigateway:restapi",
+                    "states:statemachine",
+                    "cloudfront:distribution",
+                    "ecr:repository",
+                    "codebuild:project",
+                    "codepipeline:pipeline",
+                    "glue:database",
+                    "glue:crawler"
+                  ]
+                }
+              }
+            }
+          }
+      TargetIds:
+        - !Ref OrganizationRootId
+
+  # ==========================================================
+  # 2. SCP - HARD ENFORCEMENT: Denies resource creation without
+  #    the tag AND denies wrong tag values. No exceptions.
+  # ==========================================================
+  APNTagSCP:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: require-aws-apn-id-tag-scp
+      Description: >
+        Hard enforcement - blocks resource creation without the correct
+        aws-apn-id tag and prevents tag removal/modification.
+        NOTE: SCPs do not apply to the management account.
+      Type: SERVICE_CONTROL_POLICY
+      Content:
+        Fn::Sub: |
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "DenyResourceCreationWithoutAPNTag",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:RunInstances",
+                  "ec2:CreateVolume",
+                  "ec2:CreateVpc",
+                  "ec2:CreateSubnet",
+                  "ec2:CreateSecurityGroup",
+                  "ec2:CreateInternetGateway",
+                  "ec2:CreateNatGateway",
+                  "ec2:AllocateAddress",
+                  "ec2:CreateSnapshot",
+                  "ec2:CreateImage",
+                  "ec2:CreateNetworkInterface",
+                  "rds:CreateDBInstance",
+                  "rds:CreateDBCluster",
+                  "rds:CreateDBSnapshot",
+                  "s3:CreateBucket",
+                  "lambda:CreateFunction",
+                  "dynamodb:CreateTable",
+                  "ecs:CreateCluster",
+                  "ecs:CreateService",
+                  "eks:CreateCluster",
+                  "sqs:CreateQueue",
+                  "sns:CreateTopic",
+                  "elasticloadbalancing:CreateLoadBalancer",
+                  "elasticloadbalancing:CreateTargetGroup",
+                  "kinesis:CreateStream",
+                  "firehose:CreateDeliveryStream",
+                  "elasticache:CreateCacheCluster",
+                  "elasticache:CreateReplicationGroup",
+                  "redshift:CreateCluster",
+                  "kms:CreateKey",
+                  "secretsmanager:CreateSecret",
+                  "logs:CreateLogGroup",
+                  "ecr:CreateRepository",
+                  "codebuild:CreateProject",
+                  "codepipeline:CreatePipeline",
+                  "states:CreateStateMachine",
+                  "es:CreateDomain",
+                  "opensearch:CreateDomain",
+                  "kafka:CreateCluster",
+                  "sagemaker:CreateNotebookInstance",
+                  "sagemaker:CreateEndpoint",
+                  "sagemaker:CreateTrainingJob",
+                  "cloudformation:CreateStack",
+                  "events:PutRule",
+                  "cloudwatch:PutMetricAlarm",
+                  "glue:CreateDatabase",
+                  "glue:CreateCrawler",
+                  "appsync:CreateGraphqlApi",
+                  "amplify:CreateApp"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "Null": {
+                    "aws:RequestTag/${TagKey}": "true"
+                  }
+                }
+              },
+              {
+                "Sid": "DenyWrongTagValue",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:RunInstances",
+                  "ec2:CreateVolume",
+                  "ec2:CreateVpc",
+                  "ec2:CreateSubnet",
+                  "ec2:CreateSecurityGroup",
+                  "ec2:CreateInternetGateway",
+                  "ec2:CreateNatGateway",
+                  "ec2:AllocateAddress",
+                  "ec2:CreateSnapshot",
+                  "ec2:CreateImage",
+                  "ec2:CreateNetworkInterface",
+                  "ec2:CreateTags",
+                  "rds:CreateDBInstance",
+                  "rds:CreateDBCluster",
+                  "rds:AddTagsToResource",
+                  "s3:CreateBucket",
+                  "s3:PutBucketTagging",
+                  "lambda:CreateFunction",
+                  "lambda:TagResource",
+                  "dynamodb:CreateTable",
+                  "dynamodb:TagResource",
+                  "ecs:CreateCluster",
+                  "ecs:CreateService",
+                  "ecs:TagResource",
+                  "eks:CreateCluster",
+                  "eks:TagResource",
+                  "sqs:CreateQueue",
+                  "sqs:TagQueue",
+                  "sns:CreateTopic",
+                  "sns:TagResource",
+                  "elasticloadbalancing:CreateLoadBalancer",
+                  "elasticloadbalancing:CreateTargetGroup",
+                  "elasticloadbalancing:AddTags",
+                  "kinesis:CreateStream",
+                  "kinesis:AddTagsToStream",
+                  "elasticache:CreateCacheCluster",
+                  "elasticache:CreateReplicationGroup",
+                  "elasticache:AddTagsToResource",
+                  "redshift:CreateCluster",
+                  "redshift:CreateTags",
+                  "kms:CreateKey",
+                  "kms:TagResource",
+                  "secretsmanager:CreateSecret",
+                  "secretsmanager:TagResource",
+                  "logs:CreateLogGroup",
+                  "logs:TagLogGroup",
+                  "ecr:CreateRepository",
+                  "ecr:TagResource",
+                  "codebuild:CreateProject",
+                  "codepipeline:CreatePipeline",
+                  "codepipeline:TagResource",
+                  "states:CreateStateMachine",
+                  "states:TagResource",
+                  "es:CreateDomain",
+                  "es:AddTags",
+                  "opensearch:CreateDomain",
+                  "opensearch:AddTags",
+                  "kafka:CreateCluster",
+                  "kafka:TagResource",
+                  "sagemaker:CreateNotebookInstance",
+                  "sagemaker:CreateEndpoint",
+                  "sagemaker:CreateTrainingJob",
+                  "sagemaker:AddTags",
+                  "cloudformation:CreateStack",
+                  "cloudformation:TagResource",
+                  "events:PutRule",
+                  "events:TagResource",
+                  "cloudwatch:PutMetricAlarm",
+                  "cloudwatch:TagResource",
+                  "glue:CreateDatabase",
+                  "glue:CreateCrawler",
+                  "glue:TagResource",
+                  "appsync:CreateGraphqlApi",
+                  "appsync:TagResource",
+                  "amplify:CreateApp",
+                  "amplify:TagResource"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "StringNotEquals": {
+                    "aws:RequestTag/${TagKey}": "${TagValue}"
+                  },
+                  "Null": {
+                    "aws:RequestTag/${TagKey}": "false"
+                  }
+                }
+              },
+              {
+                "Sid": "DenyAPNTagRemoval",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:DeleteTags",
+                  "rds:RemoveTagsFromResource",
+                  "s3:DeleteBucketTagging",
+                  "lambda:UntagResource",
+                  "dynamodb:UntagResource",
+                  "ecs:UntagResource",
+                  "eks:UntagResource",
+                  "sqs:UntagQueue",
+                  "sns:UntagResource",
+                  "elasticloadbalancing:RemoveTags",
+                  "kinesis:RemoveTagsFromStream",
+                  "elasticache:RemoveTagsFromResource",
+                  "redshift:DeleteTags",
+                  "kms:UntagResource",
+                  "secretsmanager:UntagResource",
+                  "logs:UntagLogGroup",
+                  "ecr:UntagResource",
+                  "codebuild:DeleteProject",
+                  "codepipeline:UntagResource",
+                  "states:UntagResource",
+                  "es:RemoveTags",
+                  "opensearch:RemoveTags",
+                  "kafka:UntagResource",
+                  "sagemaker:DeleteTags",
+                  "cloudformation:UntagResource",
+                  "events:UntagResource",
+                  "cloudwatch:UntagResource",
+                  "glue:UntagResource",
+                  "appsync:UntagResource",
+                  "amplify:UntagResource",
+                  "tag:UntagResources"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "ForAnyValue:StringEquals": {
+                    "aws:TagKeys": "${TagKey}"
+                  }
+                }
+              }
+            ]
+          }
+      TargetIds:
+        - !Ref OrganizationRootId
+
+Outputs:
+  TagPolicyId:
+    Description: ID of the Organization Tag Policy
+    Value: !Ref APNTagPolicy
+
+  SCPId:
+    Description: ID of the Service Control Policy
+    Value: !Ref APNTagSCP
+
+  DeploymentNotes:
+    Description: Important deployment notes
+    Value: >
+      SCPs do NOT apply to the management account. Deploy
+      cfn-tag-enforcement-stackset.yaml to ALL accounts including
+      the management account for full coverage via AWS Config.

@@ -1,0 +1,470 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Deploy as a StackSet to ALL accounts in the organization (including management account).
+  Provides: AWS Config rule with auto-remediation, EventBridge rule to catch newly created
+  resources, and SNS alerting for compliance drift. This ensures existing resources get
+  tagged and any resource that somehow bypasses the SCP still gets caught.
+
+Parameters:
+  TagKey:
+    Type: String
+    Default: 'aws-apn-id'
+    Description: The tag key to enforce
+
+  TagValue:
+    Type: String
+    Default: 'pc:5i1utb02rokp4sr02uxk93pzx'
+    Description: The required tag value
+
+  NotificationEmail:
+    Type: String
+    Default: ''
+    Description: >
+      (Optional) Email address for compliance alerts.
+      Leave empty to skip SNS notifications.
+
+Conditions:
+  HasNotificationEmail: !Not [!Equals [!Ref NotificationEmail, '']]
+
+Resources:
+  # ==========================================================
+  # 1. AWS CONFIG RULE - Continuously monitors ALL resources
+  #    for the required tag. Catches everything.
+  # ==========================================================
+  RequiredAPNTagConfigRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: required-apn-tag
+      Description: >
+        Checks all supported resources have the aws-apn-id tag with the
+        correct value. Non-compliant resources are auto-remediated.
+      Source:
+        Owner: AWS
+        SourceIdentifier: REQUIRED_TAGS
+      InputParameters:
+        tag1Key: !Ref TagKey
+        tag1Value: !Ref TagValue
+      Scope:
+        ComplianceResourceTypes:
+          - 'AWS::EC2::Instance'
+          - 'AWS::EC2::Volume'
+          - 'AWS::EC2::VPC'
+          - 'AWS::EC2::Subnet'
+          - 'AWS::EC2::SecurityGroup'
+          - 'AWS::EC2::NetworkInterface'
+          - 'AWS::EC2::InternetGateway'
+          - 'AWS::EC2::NatGateway'
+          - 'AWS::EC2::EIP'
+          - 'AWS::RDS::DBInstance'
+          - 'AWS::RDS::DBCluster'
+          - 'AWS::S3::Bucket'
+          - 'AWS::Lambda::Function'
+          - 'AWS::DynamoDB::Table'
+          - 'AWS::ECS::Cluster'
+          - 'AWS::ECS::Service'
+          - 'AWS::ECS::TaskDefinition'
+          - 'AWS::EKS::Cluster'
+          - 'AWS::SQS::Queue'
+          - 'AWS::SNS::Topic'
+          - 'AWS::ElasticLoadBalancingV2::LoadBalancer'
+          - 'AWS::ElasticLoadBalancingV2::TargetGroup'
+          - 'AWS::Kinesis::Stream'
+          - 'AWS::ElastiCache::CacheCluster'
+          - 'AWS::ElastiCache::ReplicationGroup'
+          - 'AWS::Redshift::Cluster'
+          - 'AWS::KMS::Key'
+          - 'AWS::SecretsManager::Secret'
+          - 'AWS::Logs::LogGroup'
+          - 'AWS::ApiGateway::RestApi'
+          - 'AWS::StepFunctions::StateMachine'
+          - 'AWS::CloudFront::Distribution'
+          - 'AWS::ECR::Repository'
+          - 'AWS::CodeBuild::Project'
+          - 'AWS::CodePipeline::Pipeline'
+
+  # ==========================================================
+  # 2. IAM ROLE - Used by SSM Automation to apply tags
+  # ==========================================================
+  TagRemediationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: APNTagRemediationRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ssm.amazonaws.com
+                - events.amazonaws.com
+                - lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: TagRemediationPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: AllowTagging
+                Effect: Allow
+                Action:
+                  - 'ec2:CreateTags'
+                  - 'ec2:DescribeInstances'
+                  - 'ec2:DescribeVolumes'
+                  - 'ec2:DescribeVpcs'
+                  - 'ec2:DescribeSubnets'
+                  - 'ec2:DescribeSecurityGroups'
+                  - 'ec2:DescribeNetworkInterfaces'
+                  - 'ec2:DescribeInternetGateways'
+                  - 'ec2:DescribeNatGateways'
+                  - 'ec2:DescribeAddresses'
+                  - 'rds:AddTagsToResource'
+                  - 'rds:ListTagsForResource'
+                  - 's3:PutBucketTagging'
+                  - 's3:GetBucketTagging'
+                  - 'lambda:TagResource'
+                  - 'lambda:ListTags'
+                  - 'dynamodb:TagResource'
+                  - 'dynamodb:ListTagsOfResource'
+                  - 'ecs:TagResource'
+                  - 'ecs:ListTagsForResource'
+                  - 'eks:TagResource'
+                  - 'eks:ListTagsForResource'
+                  - 'sqs:TagQueue'
+                  - 'sqs:ListQueueTags'
+                  - 'sns:TagResource'
+                  - 'sns:ListTagsForResource'
+                  - 'elasticloadbalancing:AddTags'
+                  - 'elasticloadbalancing:DescribeTags'
+                  - 'kinesis:AddTagsToStream'
+                  - 'kinesis:ListTagsForStream'
+                  - 'elasticache:AddTagsToResource'
+                  - 'elasticache:ListTagsForResource'
+                  - 'redshift:CreateTags'
+                  - 'redshift:DescribeTags'
+                  - 'kms:TagResource'
+                  - 'kms:ListResourceTags'
+                  - 'secretsmanager:TagResource'
+                  - 'secretsmanager:DescribeSecret'
+                  - 'logs:TagLogGroup'
+                  - 'logs:ListTagsLogGroup'
+                  - 'apigateway:POST'
+                  - 'apigateway:GET'
+                  - 'states:TagResource'
+                  - 'states:ListTagsForResource'
+                  - 'cloudfront:TagResource'
+                  - 'cloudfront:ListTagsForResource'
+                  - 'ecr:TagResource'
+                  - 'ecr:ListTagsForResource'
+                  - 'codebuild:UpdateProject'
+                  - 'codebuild:BatchGetProjects'
+                  - 'codepipeline:TagResource'
+                  - 'codepipeline:ListTagsForResource'
+                  - 'tag:GetResources'
+                  - 'tag:TagResources'
+                  - 'config:PutEvaluations'
+                Resource: '*'
+
+  # ==========================================================
+  # 3. SSM AUTOMATION DOCUMENT - Tags a single resource
+  # ==========================================================
+  TagRemediationDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      DocumentType: Automation
+      Name: ApplyAPNTag
+      Content:
+        schemaVersion: '0.3'
+        description: >
+          Automatically applies the aws-apn-id tag to a non-compliant resource.
+          Used by AWS Config auto-remediation.
+        assumeRole: !GetAtt TagRemediationRole.Arn
+        parameters:
+          ResourceId:
+            type: String
+            description: The ARN or ID of the resource to tag
+          TagKey:
+            type: String
+            default: !Ref TagKey
+          TagValue:
+            type: String
+            default: !Ref TagValue
+        mainSteps:
+          - name: ApplyTagViaResourceGroupsAPI
+            action: aws:executeAwsApi
+            inputs:
+              Service: resourcegroupstaggingapi
+              Api: TagResources
+              ResourceARNList:
+                - '{{ ResourceId }}'
+              Tags:
+                '{{ TagKey }}': '{{ TagValue }}'
+            isEnd: true
+
+  # ==========================================================
+  # 4. AUTO-REMEDIATION - Automatically tags non-compliant resources
+  # ==========================================================
+  TagRemediationConfiguration:
+    Type: AWS::Config::RemediationConfiguration
+    Properties:
+      ConfigRuleName: !Ref RequiredAPNTagConfigRule
+      TargetType: SSM_DOCUMENT
+      TargetId: !Ref TagRemediationDocument
+      Automatic: true
+      MaximumAutomaticAttempts: 5
+      RetryAttemptSeconds: 30
+      Parameters:
+        ResourceId:
+          ResourceValue:
+            Value: RESOURCE_ID
+        TagKey:
+          StaticValue:
+            Values:
+              - !Ref TagKey
+        TagValue:
+          StaticValue:
+            Values:
+              - !Ref TagValue
+
+  # ==========================================================
+  # 5. LAMBDA - Real-time tagging for resources created via
+  #    automation, CloudFormation, or service-linked roles
+  #    that might bypass the SCP.
+  # ==========================================================
+  RealTimeTaggingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: apn-tag-realtime-enforcer
+      Description: >
+        Catches newly created resources via EventBridge and applies
+        the aws-apn-id tag immediately. Safety net for anything
+        that bypasses SCPs.
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt TagRemediationRole.Arn
+      Timeout: 60
+      Tags:
+        - Key: !Ref TagKey
+          Value: !Ref TagValue
+      Code:
+        ZipFile: |
+          import boto3
+          import json
+          import os
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          TAG_KEY = os.environ.get('TAG_KEY', 'aws-apn-id')
+          TAG_VALUE = os.environ.get('TAG_VALUE', 'pc:5i1utb02rokp4sr02uxk93pzx')
+
+          tagging_client = boto3.client('resourcegroupstaggingapi')
+
+          def handler(event, context):
+              """
+              Handles EventBridge events for resource creation.
+              Extracts the resource ARN and applies the tag.
+              """
+              logger.info(f"Event received: {json.dumps(event)}")
+
+              try:
+                  detail = event.get('detail', {})
+                  response_elements = detail.get('responseElements', {})
+                  request_params = detail.get('requestParameters', {})
+                  event_name = detail.get('eventName', '')
+                  resources = []
+
+                  # Extract ARNs based on the event type
+                  if 'instancesSet' in response_elements:
+                      for item in response_elements['instancesSet'].get('items', []):
+                          instance_id = item.get('instanceId')
+                          if instance_id:
+                              region = event['region']
+                              account = event['account']
+                              resources.append(f"arn:aws:ec2:{region}:{account}:instance/{instance_id}")
+
+                  elif 'volumeId' in response_elements:
+                      vol_id = response_elements['volumeId']
+                      region = event['region']
+                      account = event['account']
+                      resources.append(f"arn:aws:ec2:{region}:{account}:volume/{vol_id}")
+
+                  elif 'bucket' in response_elements or 'bucketName' in (request_params or {}):
+                      bucket_name = request_params.get('bucketName', response_elements.get('bucket', {}).get('name', ''))
+                      if bucket_name:
+                          resources.append(f"arn:aws:s3:::{bucket_name}")
+
+                  elif 'functionArn' in response_elements:
+                      resources.append(response_elements['functionArn'])
+
+                  elif 'tableDescription' in response_elements:
+                      arn = response_elements['tableDescription'].get('tableArn')
+                      if arn:
+                          resources.append(arn)
+
+                  elif 'cluster' in response_elements and 'clusterArn' in response_elements.get('cluster', {}):
+                      resources.append(response_elements['cluster']['clusterArn'])
+
+                  elif 'queueUrl' in response_elements:
+                      # SQS - need to construct ARN from queue URL
+                      queue_url = response_elements['queueUrl']
+                      parts = queue_url.split('/')
+                      queue_name = parts[-1]
+                      region = event['region']
+                      account = event['account']
+                      resources.append(f"arn:aws:sqs:{region}:{account}:{queue_name}")
+
+                  elif 'topicArn' in response_elements:
+                      resources.append(response_elements['topicArn'])
+
+                  # Apply tags to discovered resources
+                  for resource_arn in resources:
+                      try:
+                          tagging_client.tag_resources(
+                              ResourceARNList=[resource_arn],
+                              Tags={TAG_KEY: TAG_VALUE}
+                          )
+                          logger.info(f"Tagged {resource_arn} with {TAG_KEY}={TAG_VALUE}")
+                      except Exception as e:
+                          logger.error(f"Failed to tag {resource_arn}: {str(e)}")
+
+                  if not resources:
+                      logger.warning(f"Could not extract resource ARN from event: {event_name}")
+
+                  return {
+                      'statusCode': 200,
+                      'tagged_resources': resources
+                  }
+
+              except Exception as e:
+                  logger.error(f"Error processing event: {str(e)}")
+                  raise
+      Environment:
+        Variables:
+          TAG_KEY: !Ref TagKey
+          TAG_VALUE: !Ref TagValue
+
+  # Permission for EventBridge to invoke Lambda
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref RealTimeTaggingFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ResourceCreationEventRule.Arn
+
+  # ==========================================================
+  # 6. EVENTBRIDGE RULE - Catches resource creation events
+  #    in real-time via CloudTrail
+  # ==========================================================
+  ResourceCreationEventRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: apn-tag-resource-creation-monitor
+      Description: >
+        Monitors CloudTrail for resource creation events and triggers
+        the tagging Lambda to ensure immediate tag application.
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ec2
+          - aws.s3
+          - aws.rds
+          - aws.lambda
+          - aws.dynamodb
+          - aws.ecs
+          - aws.eks
+          - aws.sqs
+          - aws.sns
+          - aws.elasticloadbalancing
+          - aws.logs
+          - aws.kms
+          - aws.secretsmanager
+        detail-type:
+          - AWS API Call via CloudTrail
+        detail:
+          eventName:
+            - RunInstances
+            - CreateVolume
+            - CreateVpc
+            - CreateSubnet
+            - CreateSecurityGroup
+            - CreateBucket
+            - CreateDBInstance
+            - CreateDBCluster
+            - CreateFunction20150331
+            - CreateTable
+            - CreateCluster
+            - CreateService
+            - CreateQueue
+            - CreateTopic
+            - CreateLoadBalancer
+            - CreateLogGroup
+            - CreateKey
+            - CreateSecret
+      Targets:
+        - Id: TaggingLambda
+          Arn: !GetAtt RealTimeTaggingFunction.Arn
+
+  # ==========================================================
+  # 7. SNS TOPIC - Compliance drift alerts (optional)
+  # ==========================================================
+  ComplianceAlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasNotificationEmail
+    Properties:
+      TopicName: apn-tag-compliance-alerts
+      Tags:
+        - Key: !Ref TagKey
+          Value: !Ref TagValue
+
+  ComplianceAlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasNotificationEmail
+    Properties:
+      TopicArn: !Ref ComplianceAlertTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+  # EventBridge rule for Config compliance changes
+  ComplianceChangeRule:
+    Type: AWS::Events::Rule
+    Condition: HasNotificationEmail
+    Properties:
+      Name: apn-tag-compliance-change-alert
+      Description: Alerts when resources become non-compliant with the APN tag
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.config
+        detail-type:
+          - Config Rules Compliance Change
+        detail:
+          configRuleName:
+            - required-apn-tag
+          newEvaluationResult:
+            complianceType:
+              - NON_COMPLIANT
+      Targets:
+        - Id: ComplianceAlert
+          Arn: !Ref ComplianceAlertTopic
+
+Outputs:
+  ConfigRuleName:
+    Description: AWS Config rule name for compliance checks
+    Value: !Ref RequiredAPNTagConfigRule
+
+  RemediationRoleArn:
+    Description: IAM role ARN used for auto-remediation
+    Value: !GetAtt TagRemediationRole.Arn
+
+  RealTimeEnforcerArn:
+    Description: Lambda function ARN for real-time tagging
+    Value: !GetAtt RealTimeTaggingFunction.Arn
+
+  ComplianceAlertTopicArn:
+    Condition: HasNotificationEmail
+    Description: SNS topic ARN for compliance alerts
+    Value: !Ref ComplianceAlertTopic

@@ -1,0 +1,574 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  STANDALONE ACCOUNTS (outside the AWS Organization).
+  Full tag enforcement: IAM deny policy + AWS Config auto-remediation +
+  EventBridge real-time tagging. Provides the same level of enforcement
+  as the org-based solution but without SCPs.
+
+Parameters:
+  TagKey:
+    Type: String
+    Default: 'aws-apn-id'
+    Description: The tag key to enforce
+
+  TagValue:
+    Type: String
+    Default: 'pc:5i1utb02rokp4sr02uxk93pzx'
+    Description: The required tag value
+
+  NotificationEmail:
+    Type: String
+    Default: ''
+    Description: >
+      (Optional) Email for compliance alerts. Leave empty to skip.
+
+Conditions:
+  HasNotificationEmail: !Not [!Equals [!Ref NotificationEmail, '']]
+
+Resources:
+  # ==========================================================
+  # 1. IAM MANAGED POLICY - Attach to ALL IAM users/roles
+  #    or use as a Permissions Boundary on all roles.
+  #    This is the enforcement layer (replaces SCP).
+  # ==========================================================
+  RequireAPNTagPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: RequireAPNTagPolicy
+      Description: Denies resource creation without the aws-apn-id tag and blocks tag removal
+      PolicyDocument:
+        Fn::Sub: |
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "DenyResourceCreationWithoutAPNTag",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:RunInstances",
+                  "ec2:CreateVolume",
+                  "ec2:CreateVpc",
+                  "ec2:CreateSubnet",
+                  "ec2:CreateSecurityGroup",
+                  "ec2:CreateInternetGateway",
+                  "ec2:CreateNatGateway",
+                  "ec2:AllocateAddress",
+                  "ec2:CreateSnapshot",
+                  "ec2:CreateNetworkInterface",
+                  "rds:CreateDBInstance",
+                  "rds:CreateDBCluster",
+                  "s3:CreateBucket",
+                  "lambda:CreateFunction",
+                  "dynamodb:CreateTable",
+                  "ecs:CreateCluster",
+                  "ecs:CreateService",
+                  "eks:CreateCluster",
+                  "sqs:CreateQueue",
+                  "sns:CreateTopic",
+                  "elasticloadbalancing:CreateLoadBalancer",
+                  "elasticloadbalancing:CreateTargetGroup",
+                  "kinesis:CreateStream",
+                  "firehose:CreateDeliveryStream",
+                  "elasticache:CreateCacheCluster",
+                  "elasticache:CreateReplicationGroup",
+                  "redshift:CreateCluster",
+                  "kms:CreateKey",
+                  "secretsmanager:CreateSecret",
+                  "logs:CreateLogGroup",
+                  "ecr:CreateRepository",
+                  "codebuild:CreateProject",
+                  "codepipeline:CreatePipeline",
+                  "states:CreateStateMachine",
+                  "es:CreateDomain",
+                  "opensearch:CreateDomain",
+                  "kafka:CreateCluster",
+                  "sagemaker:CreateNotebookInstance",
+                  "sagemaker:CreateEndpoint",
+                  "sagemaker:CreateTrainingJob",
+                  "cloudformation:CreateStack",
+                  "events:PutRule",
+                  "cloudwatch:PutMetricAlarm",
+                  "glue:CreateDatabase",
+                  "glue:CreateCrawler",
+                  "appsync:CreateGraphqlApi",
+                  "amplify:CreateApp"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "Null": {
+                    "aws:RequestTag/${TagKey}": "true"
+                  }
+                }
+              },
+              {
+                "Sid": "DenyWrongTagValue",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:RunInstances",
+                  "ec2:CreateVolume",
+                  "ec2:CreateVpc",
+                  "ec2:CreateSubnet",
+                  "ec2:CreateSecurityGroup",
+                  "ec2:CreateTags",
+                  "rds:CreateDBInstance",
+                  "rds:CreateDBCluster",
+                  "rds:AddTagsToResource",
+                  "s3:CreateBucket",
+                  "s3:PutBucketTagging",
+                  "lambda:CreateFunction",
+                  "lambda:TagResource",
+                  "dynamodb:CreateTable",
+                  "dynamodb:TagResource",
+                  "ecs:CreateCluster",
+                  "ecs:CreateService",
+                  "ecs:TagResource",
+                  "eks:CreateCluster",
+                  "eks:TagResource",
+                  "sqs:CreateQueue",
+                  "sqs:TagQueue",
+                  "sns:CreateTopic",
+                  "sns:TagResource",
+                  "elasticloadbalancing:CreateLoadBalancer",
+                  "elasticloadbalancing:AddTags",
+                  "kinesis:CreateStream",
+                  "kinesis:AddTagsToStream",
+                  "kms:CreateKey",
+                  "kms:TagResource",
+                  "secretsmanager:CreateSecret",
+                  "secretsmanager:TagResource",
+                  "logs:CreateLogGroup",
+                  "logs:TagLogGroup",
+                  "ecr:CreateRepository",
+                  "ecr:TagResource",
+                  "codebuild:CreateProject",
+                  "codepipeline:CreatePipeline",
+                  "codepipeline:TagResource",
+                  "states:CreateStateMachine",
+                  "states:TagResource",
+                  "es:CreateDomain",
+                  "es:AddTags",
+                  "opensearch:CreateDomain",
+                  "opensearch:AddTags",
+                  "kafka:CreateCluster",
+                  "kafka:TagResource",
+                  "sagemaker:CreateNotebookInstance",
+                  "sagemaker:AddTags",
+                  "cloudformation:CreateStack",
+                  "cloudformation:TagResource",
+                  "events:PutRule",
+                  "events:TagResource",
+                  "cloudwatch:PutMetricAlarm",
+                  "cloudwatch:TagResource",
+                  "glue:CreateDatabase",
+                  "glue:TagResource",
+                  "appsync:CreateGraphqlApi",
+                  "appsync:TagResource",
+                  "amplify:CreateApp",
+                  "amplify:TagResource"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "StringNotEquals": {
+                    "aws:RequestTag/${TagKey}": "${TagValue}"
+                  },
+                  "Null": {
+                    "aws:RequestTag/${TagKey}": "false"
+                  }
+                }
+              },
+              {
+                "Sid": "DenyAPNTagRemoval",
+                "Effect": "Deny",
+                "Action": [
+                  "ec2:DeleteTags",
+                  "rds:RemoveTagsFromResource",
+                  "s3:DeleteBucketTagging",
+                  "lambda:UntagResource",
+                  "dynamodb:UntagResource",
+                  "ecs:UntagResource",
+                  "eks:UntagResource",
+                  "sqs:UntagQueue",
+                  "sns:UntagResource",
+                  "elasticloadbalancing:RemoveTags",
+                  "kinesis:RemoveTagsFromStream",
+                  "elasticache:RemoveTagsFromResource",
+                  "redshift:DeleteTags",
+                  "kms:UntagResource",
+                  "secretsmanager:UntagResource",
+                  "logs:UntagLogGroup",
+                  "ecr:UntagResource",
+                  "codepipeline:UntagResource",
+                  "states:UntagResource",
+                  "es:RemoveTags",
+                  "opensearch:RemoveTags",
+                  "kafka:UntagResource",
+                  "sagemaker:DeleteTags",
+                  "cloudformation:UntagResource",
+                  "events:UntagResource",
+                  "cloudwatch:UntagResource",
+                  "glue:UntagResource",
+                  "appsync:UntagResource",
+                  "amplify:UntagResource",
+                  "tag:UntagResources"
+                ],
+                "Resource": "*",
+                "Condition": {
+                  "ForAnyValue:StringEquals": {
+                    "aws:TagKeys": ["${TagKey}"]
+                  }
+                }
+              }
+            ]
+          }
+
+  # ==========================================================
+  # 1b. IAM GROUP - Add all users to this group.
+  #     Policies attached to groups DO NOT count toward the
+  #     10-policy-per-user limit. This avoids the
+  #     "Cannot exceed quota for PoliciesPerUser: 10" error.
+  # ==========================================================
+  APNTagEnforcementGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: APNTagEnforcement
+      ManagedPolicyArns:
+        - !Ref RequireAPNTagPolicy
+
+  # ==========================================================
+  # 2. AWS CONFIG RULE
+  # ==========================================================
+  RequiredAPNTagConfigRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: required-apn-tag
+      Description: >
+        Detects resources without the required aws-apn-id tag.
+        Auto-remediation applies the tag automatically.
+      Source:
+        Owner: AWS
+        SourceIdentifier: REQUIRED_TAGS
+      InputParameters:
+        tag1Key: !Ref TagKey
+        tag1Value: !Ref TagValue
+      Scope:
+        ComplianceResourceTypes:
+          - 'AWS::EC2::Instance'
+          - 'AWS::EC2::Volume'
+          - 'AWS::EC2::VPC'
+          - 'AWS::EC2::Subnet'
+          - 'AWS::EC2::SecurityGroup'
+          - 'AWS::EC2::NetworkInterface'
+          - 'AWS::RDS::DBInstance'
+          - 'AWS::S3::Bucket'
+          - 'AWS::Lambda::Function'
+          - 'AWS::DynamoDB::Table'
+          - 'AWS::ECS::Cluster'
+          - 'AWS::ECS::Service'
+          - 'AWS::EKS::Cluster'
+          - 'AWS::SQS::Queue'
+          - 'AWS::SNS::Topic'
+          - 'AWS::ElasticLoadBalancingV2::LoadBalancer'
+          - 'AWS::Kinesis::Stream'
+          - 'AWS::ElastiCache::CacheCluster'
+          - 'AWS::KMS::Key'
+          - 'AWS::SecretsManager::Secret'
+          - 'AWS::Logs::LogGroup'
+
+  # ==========================================================
+  # 3. IAM ROLE for remediation
+  # ==========================================================
+  TagRemediationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: APNTagRemediationRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ssm.amazonaws.com
+                - events.amazonaws.com
+                - lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: TagRemediationPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'ec2:CreateTags'
+                  - 'ec2:DescribeInstances'
+                  - 'ec2:DescribeVolumes'
+                  - 'rds:AddTagsToResource'
+                  - 'rds:ListTagsForResource'
+                  - 's3:PutBucketTagging'
+                  - 's3:GetBucketTagging'
+                  - 'lambda:TagResource'
+                  - 'lambda:ListTags'
+                  - 'dynamodb:TagResource'
+                  - 'dynamodb:ListTagsOfResource'
+                  - 'ecs:TagResource'
+                  - 'ecs:ListTagsForResource'
+                  - 'eks:TagResource'
+                  - 'eks:ListTagsForResource'
+                  - 'sqs:TagQueue'
+                  - 'sqs:ListQueueTags'
+                  - 'sns:TagResource'
+                  - 'sns:ListTagsForResource'
+                  - 'elasticloadbalancing:AddTags'
+                  - 'elasticloadbalancing:DescribeTags'
+                  - 'kinesis:AddTagsToStream'
+                  - 'kinesis:ListTagsForStream'
+                  - 'elasticache:AddTagsToResource'
+                  - 'elasticache:ListTagsForResource'
+                  - 'kms:TagResource'
+                  - 'kms:ListResourceTags'
+                  - 'secretsmanager:TagResource'
+                  - 'secretsmanager:DescribeSecret'
+                  - 'logs:TagLogGroup'
+                  - 'logs:ListTagsLogGroup'
+                  - 'ecr:TagResource'
+                  - 'ecr:ListTagsForResource'
+                  - 'states:TagResource'
+                  - 'states:ListTagsForResource'
+                  - 'tag:GetResources'
+                  - 'tag:TagResources'
+                  - 'config:PutEvaluations'
+                Resource: '*'
+
+  # ==========================================================
+  # 4. SSM AUTOMATION DOCUMENT
+  # ==========================================================
+  TagRemediationDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      DocumentType: Automation
+      Name: ApplyAPNTag
+      Content:
+        schemaVersion: '0.3'
+        description: Applies the aws-apn-id tag to a non-compliant resource
+        assumeRole: '{{ AutomationAssumeRole }}'
+        parameters:
+          AutomationAssumeRole:
+            type: String
+            description: The ARN of the role to assume for automation
+          ResourceId:
+            type: String
+            description: The ARN of the resource to tag
+          TagKey:
+            type: String
+            default: !Ref TagKey
+          TagValue:
+            type: String
+            default: !Ref TagValue
+        mainSteps:
+          - name: ApplyTag
+            action: aws:executeAwsApi
+            inputs:
+              Service: resourcegroupstaggingapi
+              Api: TagResources
+              ResourceARNList:
+                - '{{ ResourceId }}'
+              Tags:
+                '{{ TagKey }}': '{{ TagValue }}'
+            isEnd: true
+
+  # ==========================================================
+  # 5. AUTO-REMEDIATION
+  # ==========================================================
+  TagRemediationConfiguration:
+    Type: AWS::Config::RemediationConfiguration
+    DependsOn: TagRemediationDocument
+    Properties:
+      ConfigRuleName: !Ref RequiredAPNTagConfigRule
+      TargetType: SSM_DOCUMENT
+      TargetId: !Ref TagRemediationDocument
+      Automatic: true
+      MaximumAutomaticAttempts: 5
+      RetryAttemptSeconds: 30
+      Parameters:
+        ResourceId:
+          ResourceValue:
+            Value: RESOURCE_ID
+        TagKey:
+          StaticValue:
+            Values:
+              - !Ref TagKey
+        TagValue:
+          StaticValue:
+            Values:
+              - !Ref TagValue
+        AutomationAssumeRole:
+          StaticValue:
+            Values:
+              - !GetAtt TagRemediationRole.Arn
+
+  # ==========================================================
+  # 6. LAMBDA - Real-time tagging
+  # ==========================================================
+  RealTimeTaggingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: apn-tag-realtime-enforcer
+      Description: Real-time tagging for newly created resources
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt TagRemediationRole.Arn
+      Timeout: 60
+      Tags:
+        - Key: !Ref TagKey
+          Value: !Ref TagValue
+      Code:
+        ZipFile: |
+          import boto3
+          import json
+          import os
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          TAG_KEY = os.environ.get('TAG_KEY', 'aws-apn-id')
+          TAG_VALUE = os.environ.get('TAG_VALUE', 'pc:5i1utb02rokp4sr02uxk93pzx')
+          tagging_client = boto3.client('resourcegroupstaggingapi')
+
+          def handler(event, context):
+              logger.info(f"Event: {json.dumps(event)}")
+              detail = event.get('detail', {})
+              response_elements = detail.get('responseElements', {}) or {}
+              request_params = detail.get('requestParameters', {}) or {}
+              resources = []
+
+              if 'instancesSet' in response_elements:
+                  for item in response_elements['instancesSet'].get('items', []):
+                      iid = item.get('instanceId')
+                      if iid:
+                          resources.append(f"arn:aws:ec2:{event['region']}:{event['account']}:instance/{iid}")
+              elif 'volumeId' in response_elements:
+                  resources.append(f"arn:aws:ec2:{event['region']}:{event['account']}:volume/{response_elements['volumeId']}")
+              elif 'bucketName' in request_params:
+                  resources.append(f"arn:aws:s3:::{request_params['bucketName']}")
+              elif 'functionArn' in response_elements:
+                  resources.append(response_elements['functionArn'])
+              elif 'tableDescription' in response_elements:
+                  arn = response_elements['tableDescription'].get('tableArn')
+                  if arn: resources.append(arn)
+              elif 'queueUrl' in response_elements:
+                  parts = response_elements['queueUrl'].split('/')
+                  resources.append(f"arn:aws:sqs:{event['region']}:{event['account']}:{parts[-1]}")
+              elif 'topicArn' in response_elements:
+                  resources.append(response_elements['topicArn'])
+
+              for arn in resources:
+                  try:
+                      tagging_client.tag_resources(ResourceARNList=[arn], Tags={TAG_KEY: TAG_VALUE})
+                      logger.info(f"Tagged: {arn}")
+                  except Exception as e:
+                      logger.error(f"Failed to tag {arn}: {e}")
+
+              return {'tagged': resources}
+      Environment:
+        Variables:
+          TAG_KEY: !Ref TagKey
+          TAG_VALUE: !Ref TagValue
+
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref RealTimeTaggingFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ResourceCreationEventRule.Arn
+
+  # ==========================================================
+  # 7. EVENTBRIDGE RULE
+  # ==========================================================
+  ResourceCreationEventRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: apn-tag-resource-creation-monitor
+      Description: Catches resource creation events for real-time tagging
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ec2
+          - aws.s3
+          - aws.rds
+          - aws.lambda
+          - aws.dynamodb
+          - aws.ecs
+          - aws.eks
+          - aws.sqs
+          - aws.sns
+          - aws.elasticloadbalancing
+          - aws.logs
+          - aws.kms
+          - aws.secretsmanager
+        detail-type:
+          - AWS API Call via CloudTrail
+        detail:
+          eventName:
+            - RunInstances
+            - CreateVolume
+            - CreateVpc
+            - CreateSubnet
+            - CreateSecurityGroup
+            - CreateBucket
+            - CreateDBInstance
+            - CreateDBCluster
+            - CreateFunction20150331
+            - CreateTable
+            - CreateCluster
+            - CreateService
+            - CreateQueue
+            - CreateTopic
+            - CreateLoadBalancer
+            - CreateLogGroup
+            - CreateKey
+            - CreateSecret
+      Targets:
+        - Id: TaggingLambda
+          Arn: !GetAtt RealTimeTaggingFunction.Arn
+
+  # ==========================================================
+  # 8. SNS ALERTS (optional)
+  # ==========================================================
+  ComplianceAlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasNotificationEmail
+    Properties:
+      TopicName: apn-tag-compliance-alerts
+      Tags:
+        - Key: !Ref TagKey
+          Value: !Ref TagValue
+
+  ComplianceAlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasNotificationEmail
+    Properties:
+      TopicArn: !Ref ComplianceAlertTopic
+      Protocol: email
+      Endpoint: !Ref NotificationEmail
+
+Outputs:
+  ManagedPolicyArn:
+    Description: The deny policy ARN (already attached to the APNTagEnforcement group)
+    Value: !Ref RequireAPNTagPolicy
+
+  GroupName:
+    Description: >
+      Add all IAM users to this group. Group policies don't count toward
+      the 10-policy-per-user limit so there is no quota issue.
+    Value: !Ref APNTagEnforcementGroup
+
+  ConfigRuleName:
+    Description: AWS Config rule name
+    Value: !Ref RequiredAPNTagConfigRule
+
+  LambdaArn:
+    Description: Real-time tagging Lambda ARN
+    Value: !GetAtt RealTimeTaggingFunction.Arn
