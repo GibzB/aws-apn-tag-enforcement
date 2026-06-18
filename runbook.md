@@ -31,10 +31,10 @@ Four layers ensure no untagged resource can exist:
 
 | Person | Task | Deadline |
 |--------|------|----------|
-| **Nicanor Maswili** | Prepare runbook & CloudFormation templates | COB 17 June 2026 |
-| **Alice Nyaga** | Apply templates at management account level for org accounts | Tuesday 24 June 2026 |
-| **Sysadmin** | Deploy to accounts outside the organisation | Tuesday 24 June 2026 |
-| **All** | Status update on all accounts | Friday 20 June 2026 COB |
+| **Nicanor Maswili** | Prepare runbook & CloudFormation templates | COB 18 June 2026 |
+| **Alice Nyaga** | Apply templates at management account level for org accounts | Tuesday 23 June 2026 |
+| **Sysadmin** | Deploy to accounts outside the organisation | Tuesday 23 June 2026 |
+| **All** | Status update on all accounts | Friday 26 June 2026 COB |
 
 ---
 
