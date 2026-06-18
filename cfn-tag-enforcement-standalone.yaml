@@ -378,11 +378,22 @@ Resources:
             isEnd: true
 
   # ==========================================================
+  # 5a. SERVICE LINKED ROLE for Config Remediation       # <-- NEW
+  # ==========================================================
+  ConfigRemediationSLR:
+    Type: AWS::IAM::ServiceLinkedRole
+    Properties:
+      AWSServiceName: remediation.config.amazonaws.com
+      Description: Allows Config to remediate non-compliant resources
+
+  # ==========================================================
   # 5. AUTO-REMEDIATION
   # ==========================================================
   TagRemediationConfiguration:
     Type: AWS::Config::RemediationConfiguration
-    DependsOn: TagRemediationDocument
+    DependsOn:
+      - TagRemediationDocument
+      - ConfigRemediationSLR                             # <-- NEW
     Properties:
       ConfigRuleName: !Ref RequiredAPNTagConfigRule
       TargetType: SSM_DOCUMENT
