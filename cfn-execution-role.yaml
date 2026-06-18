@@ -1,8 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: >
-  IAM role for CloudFormation to use when deploying the APN tag enforcement
-  templates. Deploy this FIRST, then use this role when creating the
-  enforcement stacks via the console. Requires IAM admin to deploy.
+Description: |
+  IAM role for CloudFormation to use when deploying the APN tag enforcement templates. Deploy this FIRST, then use this role when creating the enforcement stacks via the console. Requires IAM admin to deploy.
 
 Resources:
   CloudFormationExecutionRole:
@@ -25,111 +23,112 @@ Resources:
               - Sid: IAMPermissions
                 Effect: Allow
                 Action:
-                  - 'iam:CreateRole'
-                  - 'iam:DeleteRole'
-                  - 'iam:GetRole'
-                  - 'iam:PutRolePolicy'
-                  - 'iam:DeleteRolePolicy'
-                  - 'iam:GetRolePolicy'
-                  - 'iam:AttachRolePolicy'
-                  - 'iam:DetachRolePolicy'
-                  - 'iam:PassRole'
-                  - 'iam:CreatePolicy'
-                  - 'iam:DeletePolicy'
-                  - 'iam:GetPolicy'
-                  - 'iam:GetPolicyVersion'
-                  - 'iam:CreatePolicyVersion'
-                  - 'iam:DeletePolicyVersion'
-                  - 'iam:ListPolicyVersions'
-                  - 'iam:TagRole'
-                  - 'iam:UntagRole'
-                  - 'iam:TagPolicy'
-                  - 'iam:UntagPolicy'
-                  - 'iam:CreateGroup'
-                  - 'iam:DeleteGroup'
-                  - 'iam:GetGroup'
-                  - 'iam:AttachGroupPolicy'
-                  - 'iam:DetachGroupPolicy'
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PassRole
+                  - iam:CreatePolicy
+                  - iam:DeletePolicy
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:CreatePolicyVersion
+                  - iam:DeletePolicyVersion
+                  - iam:ListPolicyVersions
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:TagPolicy
+                  - iam:UntagPolicy
+                  - iam:CreateGroup
+                  - iam:DeleteGroup
+                  - iam:GetGroup
+                  - iam:AttachGroupPolicy
+                  - iam:DetachGroupPolicy
+                  - iam:CreateServiceLinkedRole  # <-- added for Config Remediation SLR
                 Resource: '*'
               - Sid: LambdaPermissions
                 Effect: Allow
                 Action:
-                  - 'lambda:CreateFunction'
-                  - 'lambda:DeleteFunction'
-                  - 'lambda:GetFunction'
-                  - 'lambda:GetFunctionConfiguration'
-                  - 'lambda:UpdateFunctionCode'
-                  - 'lambda:UpdateFunctionConfiguration'
-                  - 'lambda:AddPermission'
-                  - 'lambda:RemovePermission'
-                  - 'lambda:TagResource'
-                  - 'lambda:UntagResource'
-                  - 'lambda:ListTags'
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                  - lambda:AddPermission
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:ListTags
                 Resource: '*'
               - Sid: ConfigPermissions
                 Effect: Allow
                 Action:
-                  - 'config:PutConfigRule'
-                  - 'config:DeleteConfigRule'
-                  - 'config:DescribeConfigRules'
-                  - 'config:PutRemediationConfigurations'
-                  - 'config:DeleteRemediationConfiguration'
-                  - 'config:DescribeRemediationConfigurations'
+                  - config:PutConfigRule
+                  - config:DeleteConfigRule
+                  - config:DescribeConfigRules
+                  - config:PutRemediationConfigurations
+                  - config:DeleteRemediationConfiguration
+                  - config:DescribeRemediationConfigurations
                 Resource: '*'
               - Sid: EventBridgePermissions
                 Effect: Allow
                 Action:
-                  - 'events:PutRule'
-                  - 'events:DeleteRule'
-                  - 'events:DescribeRule'
-                  - 'events:PutTargets'
-                  - 'events:RemoveTargets'
-                  - 'events:EnableRule'
-                  - 'events:DisableRule'
+                  - events:PutRule
+                  - events:DeleteRule
+                  - events:DescribeRule
+                  - events:PutTargets
+                  - events:RemoveTargets
+                  - events:EnableRule
+                  - events:DisableRule
                 Resource: '*'
               - Sid: SSMPermissions
                 Effect: Allow
                 Action:
-                  - 'ssm:CreateDocument'
-                  - 'ssm:DeleteDocument'
-                  - 'ssm:DescribeDocument'
-                  - 'ssm:GetDocument'
-                  - 'ssm:UpdateDocument'
-                  - 'ssm:UpdateDocumentDefaultVersion'
+                  - ssm:CreateDocument
+                  - ssm:DeleteDocument
+                  - ssm:DescribeDocument
+                  - ssm:GetDocument
+                  - ssm:UpdateDocument
+                  - ssm:UpdateDocumentDefaultVersion
                 Resource: '*'
               - Sid: SNSPermissions
                 Effect: Allow
                 Action:
-                  - 'sns:CreateTopic'
-                  - 'sns:DeleteTopic'
-                  - 'sns:GetTopicAttributes'
-                  - 'sns:SetTopicAttributes'
-                  - 'sns:Subscribe'
-                  - 'sns:Unsubscribe'
-                  - 'sns:TagResource'
-                  - 'sns:UntagResource'
+                  - sns:CreateTopic
+                  - sns:DeleteTopic
+                  - sns:GetTopicAttributes
+                  - sns:SetTopicAttributes
+                  - sns:Subscribe
+                  - sns:Unsubscribe
+                  - sns:TagResource
+                  - sns:UntagResource
                 Resource: '*'
               - Sid: OrganizationsPermissions
                 Effect: Allow
                 Action:
-                  - 'organizations:CreatePolicy'
-                  - 'organizations:DeletePolicy'
-                  - 'organizations:UpdatePolicy'
-                  - 'organizations:AttachPolicy'
-                  - 'organizations:DetachPolicy'
-                  - 'organizations:DescribePolicy'
-                  - 'organizations:ListPolicies'
-                  - 'organizations:ListTargetsForPolicy'
+                  - organizations:CreatePolicy
+                  - organizations:DeletePolicy
+                  - organizations:UpdatePolicy
+                  - organizations:AttachPolicy
+                  - organizations:DetachPolicy
+                  - organizations:DescribePolicy
+                  - organizations:ListPolicies
+                  - organizations:ListTargetsForPolicy
                 Resource: '*'
               - Sid: CloudFormationPermissions
                 Effect: Allow
                 Action:
-                  - 'cloudformation:CreateStack'
-                  - 'cloudformation:UpdateStack'
-                  - 'cloudformation:DeleteStack'
-                  - 'cloudformation:DescribeStacks'
-                  - 'cloudformation:DescribeStackEvents'
-                  - 'cloudformation:GetTemplate'
+                  - cloudformation:CreateStack
+                  - cloudformation:UpdateStack
+                  - cloudformation:DeleteStack
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:GetTemplate
                 Resource: '*'
 
 Outputs:
